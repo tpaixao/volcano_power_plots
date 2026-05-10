@@ -75,7 +75,7 @@ power_volcano <- function(res,
 
   if (is.null(title)) {
     title <- sprintf(
-      "Power-aware volcano plot  •  target: %.2f× fold change  •  power ≥ %d%%",
+      "Power-aware volcano plot  |  target: %.2f-fold change  |  power >= %d%%",
       2^target_lfc, round(power_threshold * 100)
     )
   }
@@ -87,8 +87,8 @@ power_volcano <- function(res,
     ggplot2::scale_color_manual(values = colors, name = NULL) +
     ggplot2::scale_alpha_manual(
       values = c(
-        "Not significant"            = 0.30,
-        "Significant, underpowered"  = 0.60,
+        "Not significant"            = 0.50,
+        "Significant, underpowered"  = 0.70,
         "Significant, well-powered"  = 0.90
       ),
       name = NULL
