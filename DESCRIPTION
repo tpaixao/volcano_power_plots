@@ -1,0 +1,23 @@
+Package: volcanoPower
+Title: Power-Aware Volcano Plots for DESeq2 Results
+Version: 0.1.0
+Authors@R:
+    person("Given", "Family", email = "email@example.com", role = c("aut", "cre"))
+Description: Visualizes differential expression results from DESeq2 by coloring
+    genes according to their per-gene statistical power to detect a pre-specified
+    biologically meaningful effect size. Uses the standard error (lfcSE) reported
+    by DESeq2 to compute power via the asymptotic normality of the Wald test,
+    replacing arbitrary fold-change thresholds with a principled criterion that
+    accounts for measurement precision heterogeneity across genes.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.0
+Imports:
+    ggplot2,
+    stats
+Suggests:
+    DESeq2,
+    ggrepel,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
