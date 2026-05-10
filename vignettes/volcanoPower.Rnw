@@ -72,7 +72,7 @@ dispersion is required.
 
 <<install, eval=FALSE>>=
 # Install from GitHub (requires devtools)
-devtools::install_github("yourusername/volcanoPower")
+devtools::install_github("tpaixao/volcano_power_plots")
 
 # Or load locally during development
 devtools::load_all("path/to/volcanoPower")
