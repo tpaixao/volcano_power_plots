@@ -291,19 +291,6 @@ fig3_data$method <- factor(fig3_data$method, levels = METHOD_LEVELS)
 fig3_summ <- summarise_runs(fig3_data)
 fig3_summ$method <- factor(fig3_summ$method, levels = METHOD_LEVELS)
 
-p3a <- ggplot(fig3_summ,
-              aes(x = condition, y = precision_mean, color = method, fill = method)) +
-  geom_ribbon(aes(ymin = precision_lo, ymax = precision_hi),
-              alpha = 0.15, color = NA) +
-  geom_line(linewidth = 0.8) +
-  geom_point(size = 2.5) +
-  scale_color_manual(values = METHOD_COLORS) +
-  scale_fill_manual(values  = METHOD_COLORS) +
-  scale_x_continuous(breaks = SAMPLE_SIZES) +
-  coord_cartesian(ylim = c(0, 1)) +
-  pub_theme +
-  labs(x = "Samples per group", y = "Precision (PPV)", title = "Precision")
-
 p3b <- ggplot(fig3_summ,
               aes(x = condition, y = recall_mean, color = method, fill = method)) +
   geom_ribbon(aes(ymin = recall_lo, ymax = recall_hi),
@@ -317,9 +304,8 @@ p3b <- ggplot(fig3_summ,
   pub_theme +
   labs(x = "Samples per group", y = "Recall (sensitivity)", title = "Recall")
 
-ggsave(file.path(OUT_DIR, "fig3a_precision.pdf"), p3a, width = 5, height = 4)
-ggsave(file.path(OUT_DIR, "fig3b_recall.pdf"),    p3b, width = 5, height = 4)
-cat("  -> fig3a_precision.pdf, fig3b_recall.pdf\n\n")
+ggsave(file.path(OUT_DIR, "fig3_recall.pdf"), p3b, width = 5, height = 4)
+cat("  -> fig3_recall.pdf\n\n")
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Figure S1 – sensitivity to target effect size (n = 6 fixed)
