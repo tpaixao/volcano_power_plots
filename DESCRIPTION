@@ -2,7 +2,7 @@ Package: volcanoPower
 Title: Power-Aware Volcano Plots for DESeq2 Results
 Version: 0.1.0
 Authors@R:
-    person("Given", "Family", email = "email@example.com", role = c("aut", "cre"))
+    person("Tiago", "Paixao", email = "searapaixao@gmail.com", role = c("aut", "cre"))
 Description: Visualizes differential expression results from DESeq2 by coloring
     genes according to their per-gene statistical power to detect a pre-specified
     biologically meaningful effect size. Uses the standard error (lfcSE) reported

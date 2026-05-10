@@ -34,7 +34,7 @@ knitr::opts_chunk$set(
 % ── title ─────────────────────────────────────────────────────────────────────
 \title{\textbf{volcanoPower}: Power-Aware Volcano Plots\\
        for DESeq2 Differential Expression Results}
-\author{volcanoPower package}
+\author{Tiago Paixão}
 \date{\today}
 
 \begin{document}
