@@ -63,6 +63,34 @@ Output goes to `../simulation_figures/`:
 
 To regenerate figures without re-running DESeq2, the cache RDS files must exist. Delete `../simulation_figures/cache/` to force a full re-run.
 
+## Real-data validation
+
+`real_data_validation.R` validates the power filter using the Schurch et al. 2016
+*S. cerevisiae* dataset (ENA: ERP004763; FigShare: doi:10.6084/m9.figshare.1425503).
+48 biological replicates of WT vs Δ*snf2*.
+
+Strategy: ground truth from all 96 samples (DESeq2, padj < 0.001 → 3880 DEGs),
+then subsample n = 3, 5, 8, 12 per group (50 draws each) and measure recall of
+each filter against ground truth.
+
+Key result (mean recall across 50 draws):
+
+| n/group | Sig-only | Power-aware | FC (|lfc|>1) |
+|---------|----------|-------------|--------------|
+| 3       | 34.7%    | 20.6%       | 12.7%        |
+| 5       | 55.0%    | 43.5%       | 13.0%        |
+| 8       | 69.5%    | 61.2%       | 13.5%        |
+| 12      | 82.0%    | 76.9%       | 13.7%        |
+
+The fold-change filter caps at ~13–14% at all sample sizes because *snf2* (chromatin
+remodeling) affects thousands of genes with small effects. Power-aware recall grows
+with n and mirrors the simulation pattern.
+
+Output: `../simulation_figures/figs2_real_data_recall.pdf`
+Cache: `../simulation_figures/cache/schurch/` (raw TSVs) and
+`../simulation_figures/cache/schurch_*.rds` (DESeq2 results).
+First run downloads data from FigShare and takes ~10 minutes; subsequent runs are fast.
+
 ## Publication plan
 
 Target: **Bioinformatics Application Notes** (Oxford Academic), 2-page limit.
