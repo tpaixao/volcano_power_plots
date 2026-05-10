@@ -1,0 +1,451 @@
+%\VignetteIndexEntry{Power-Aware Volcano Plots with volcanoPower}
+%\VignetteEngine{knitr::knitr}
+%\VignetteEncoding{UTF-8}
+
+\documentclass[11pt, a4paper]{article}
+
+% ── packages ──────────────────────────────────────────────────────────────────
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage[labelfont=bf, font=small]{caption}
+\hypersetup{
+  colorlinks = true,
+  linkcolor  = blue!60!black,
+  urlcolor   = blue!60!black,
+  citecolor  = black
+}
+
+% ── knitr defaults ────────────────────────────────────────────────────────────
+<<setup, include=FALSE>>=
+knitr::opts_chunk$set(
+  echo        = TRUE,
+  message     = FALSE,
+  warning     = FALSE,
+  fig.width   = 6,
+  fig.height  = 4.5,
+  fig.align   = "center",
+  out.width   = "0.82\\linewidth"
+)
+@
+
+% ── title ─────────────────────────────────────────────────────────────────────
+\title{\textbf{volcanoPower}: Power-Aware Volcano Plots\\
+       for DESeq2 Differential Expression Results}
+\author{volcanoPower package}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\vspace{1em}
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Introduction}
+% ═════════════════════════════════════════════════════════════════════════════
+
+The standard volcano plot colours significant genes by adjusted $p$-value and
+highlights those exceeding a fold-change threshold (typically $|\log_2\text{FC}|
+> 1$). This threshold is biologically arbitrary and statistically problematic:
+it permanently excludes genes with small but genuine effects regardless of
+measurement precision, and it provides no information about whether the
+experiment had adequate power to detect the effects of interest.
+
+\textbf{volcanoPower} replaces the fold-change threshold with a principled,
+gene-specific criterion based on statistical power. For each gene, the package
+computes the probability of detecting a \emph{pre-specified biologically
+meaningful effect size} given the precision actually achieved in the experiment.
+Genes that are both statistically significant and well-powered are distinguished
+from those that are significant but underpowered --- the latter are susceptible
+to winner's curse effect-size inflation and are less likely to replicate.
+
+The approach exploits DESeq2's per-gene standard error of the log$_2$ fold
+change (\texttt{lfcSE}), which already encodes sample size, gene-specific
+dispersion, and expression level. No additional information about sample size or
+dispersion is required.
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Installation}
+% ═════════════════════════════════════════════════════════════════════════════
+
+<<install, eval=FALSE>>=
+# Install from GitHub (requires devtools)
+devtools::install_github("yourusername/volcanoPower")
+
+# Or load locally during development
+devtools::load_all("path/to/volcanoPower")
+@
+
+The package requires \textbf{ggplot2} (imported) and optionally
+\textbf{ggrepel} (for non-overlapping gene labels) and
+\textbf{DESeq2} (for the full analysis workflow).
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Quick start}
+% ═════════════════════════════════════════════════════════════════════════════
+
+<<load_pkg, echo=FALSE>>=
+devtools::load_all(
+  system.file(package = "volcanoPower", mustWork = FALSE) |>
+    (\(p) if (nchar(p) > 0) p else
+       "C:/Users/tpaixao/IGC/power_volcano_plot/volcanoPower")(),
+  quiet = TRUE
+)
+@
+
+The minimal workflow is three lines after DESeq2:
+
+<<quickstart, eval=FALSE>>=
+library(volcanoPower)
+
+res <- DESeq2::results(dds)          # DESeqResults object
+power_summary(res)                   # print breakdown table
+power_volcano(res)                   # return ggplot object
+@
+
+All functions accept either a \texttt{DESeqResults} object or any data frame
+with columns \texttt{log2FoldChange}, \texttt{lfcSE}, and \texttt{padj}.
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Worked example with simulated data}
+% ═════════════════════════════════════════════════════════════════════════════
+
+We simulate a realistic RNA-seq experiment --- 3{,}000 genes, 6 samples per
+group, 15\% truly differentially expressed --- to demonstrate the full
+workflow.
+
+<<simulate, cache=TRUE>>=
+suppressPackageStartupMessages(library(DESeq2))
+library(volcanoPower)
+
+set.seed(42)
+n_genes   <- 3000
+n_samples <- 12          # 6 per group
+
+# Realistic NB dispersion: high for low-count genes, low for high-count
+base_means  <- round(10^runif(n_genes, 1, 4.5))
+dispersions <- 4 / base_means + 0.01
+
+# 450 truly DE genes (50% small effects 0.3-0.8; 50% large 1.0-2.5)
+n_de     <- 450
+de_idx   <- sample(n_genes, n_de)
+true_lfc <- numeric(n_genes)
+true_lfc[de_idx] <- c(
+  runif(n_de / 2,       0.3, 0.8),
+  runif(n_de - n_de/2, 1.0, 2.5)
+) * sample(c(-1, 1), n_de, replace = TRUE)
+
+group <- factor(rep(c("ctrl", "trt"), each = n_samples / 2))
+counts <- matrix(0L, n_genes, n_samples)
+for (i in seq_len(n_genes)) {
+  counts[i, group == "ctrl"] <- rnbinom(
+    sum(group == "ctrl"), mu = base_means[i], size = 1/dispersions[i]
+  )
+  counts[i, group == "trt"] <- rnbinom(
+    sum(group == "trt"),
+    mu = base_means[i] * 2^true_lfc[i],
+    size = 1/dispersions[i]
+  )
+}
+rownames(counts) <- paste0("gene_", seq_len(n_genes))
+colnames(counts) <- paste0(as.character(group), "_", seq_len(n_samples))
+
+col_data <- data.frame(condition = group, row.names = colnames(counts))
+dds <- DESeqDataSetFromMatrix(counts, col_data, design = ~ condition)
+dds <- dds[rowSums(counts(dds)) >= 10, ]
+dds <- DESeq(dds, quiet = TRUE)
+res <- results(dds, contrast = c("condition", "trt", "ctrl"))
+@
+
+\subsection{\texttt{add\_power()}: per-gene power}
+
+\texttt{add\_power()} is the core function. It returns the input as a data
+frame with three new columns:
+
+\begin{description}
+  \item[\texttt{power}] Probability of detecting \texttt{target\_lfc} given the
+    observed \texttt{lfcSE}.
+  \item[\texttt{is\_powered}] Logical; \texttt{TRUE} when
+    \texttt{power >= power\_threshold}.
+  \item[\texttt{category}] Factor with three levels used for colouring:
+    \emph{Not significant}, \emph{Significant, underpowered},
+    \emph{Significant, well-powered}.
+\end{description}
+
+<<add_power_demo>>=
+df <- add_power(res, target_lfc = log2(1.5), power_threshold = 0.80)
+
+# Distribution of per-gene power
+summary(df$power)
+@
+
+<<power_hist, fig.cap="Per-gene power distribution for $n=6$ per group, target 1.5-fold change. The bimodal distribution reflects expression-level heterogeneity: high-count genes achieve near-perfect power; low-count genes have near-zero power.", fig.height=3.2>>=
+library(ggplot2)
+ggplot(df[!is.na(df$power), ], aes(x = power)) +
+  geom_histogram(bins = 40, fill = "steelblue", color = "white",
+                 linewidth = 0.2) +
+  geom_vline(xintercept = 0.80, linetype = "dashed",
+             color = "firebrick", linewidth = 0.8) +
+  annotate("text", x = 0.82, y = Inf, label = "80% threshold",
+           hjust = 0, vjust = 1.5, color = "firebrick", size = 3) +
+  theme_classic(base_size = 11) +
+  labs(x = "Statistical power", y = "Genes",
+       title = "Per-gene power distribution (n = 6 per group)")
+@
+
+\subsection{\texttt{power\_summary()}: breakdown table}
+
+<<power_summary_demo>>=
+power_summary(res, target_lfc = log2(1.5))
+@
+
+The function prints a formatted table and returns it invisibly as a data frame.
+
+\subsection{\texttt{power\_volcano()}: the plot}
+
+<<power_volcano_plot, fig.cap="Power-aware volcano plot. Crimson points are significant and well-powered (reliable); pale red points are significant but underpowered (susceptible to effect-size inflation). Grey points are not significant at the chosen threshold.">>=
+power_volcano(res, target_lfc = log2(1.5))
+@
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Function reference}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{\texttt{add\_power()}}
+
+<<help_add_power, eval=FALSE>>=
+add_power(res,
+          target_lfc      = log2(1.5),
+          alpha           = 0.05,
+          power_threshold = 0.80)
+@
+
+\begin{description}
+  \item[\texttt{res}] A \texttt{DESeqResults} object or data frame with
+    \texttt{log2FoldChange}, \texttt{lfcSE}, and \texttt{padj} columns.
+  \item[\texttt{target\_lfc}] The biologically meaningful log$_2$ fold change
+    you want to detect. Default \texttt{log2(1.5)} (1.5-fold change).
+    Choose based on biology, not on what you observe in the data.
+  \item[\texttt{alpha}] Significance level. Default \texttt{0.05}. Should match
+    the \texttt{alpha} used in \texttt{DESeq2::results()}.
+  \item[\texttt{power\_threshold}] Minimum power for a gene to be classified as
+    ``well-powered''. Default \texttt{0.80}.
+\end{description}
+
+\subsection{\texttt{power\_volcano()}}
+
+<<help_volcano, eval=FALSE>>=
+power_volcano(res,
+              target_lfc      = log2(1.5),
+              alpha           = 0.05,
+              power_threshold = 0.80,
+              colors = c(
+                "Not significant"            = "grey70",
+                "Significant, underpowered"  = "#FFB3B3",
+                "Significant, well-powered"  = "#DC143C"
+              ),
+              title     = NULL,
+              label_top = 0)
+@
+
+\begin{description}
+  \item[\texttt{colors}] Named character vector of hex colours. Names must
+    match the three category labels exactly.
+  \item[\texttt{title}] Plot title. \texttt{NULL} generates a descriptive
+    default showing the target fold change and power threshold.
+  \item[\texttt{label\_top}] Number of well-powered significant genes to label,
+    ranked by adjusted $p$-value. Requires \textbf{ggrepel} for non-overlapping
+    placement; falls back to \texttt{geom\_text} otherwise.
+\end{description}
+
+\subsection{\texttt{power\_summary()}}
+
+<<help_summary, eval=FALSE>>=
+power_summary(res, target_lfc = log2(1.5), alpha = 0.05,
+              power_threshold = 0.80)
+@
+
+Prints a four-row breakdown table (category, count, percentage of tested genes,
+mean power) and returns it as a data frame invisibly.
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Working with \texttt{lfcShrink()}}
+% ═════════════════════════════════════════════════════════════════════════════
+
+Power estimates improve when \texttt{lfcShrink()} is used, because the
+apeglm and ashr shrinkage estimators produce better-calibrated per-gene
+standard errors than the MLE:
+
+<<lfcShrink_demo, eval=FALSE>>=
+# Preferred workflow: shrink first, then compute power
+res_shrunk <- DESeq2::lfcShrink(dds, coef = 2, type = "apeglm")
+power_volcano(res_shrunk, target_lfc = log2(1.5))
+@
+
+Both \texttt{results()} and \texttt{lfcShrink()} output are accepted. The
+column names (\texttt{log2FoldChange}, \texttt{lfcSE}, \texttt{padj}) are
+identical in both.
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Customisation}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{Custom colours}
+
+<<custom_colors, eval=FALSE>>=
+power_volcano(res, colors = c(
+  "Not significant"            = "grey85",
+  "Significant, underpowered"  = "#FFC300",
+  "Significant, well-powered"  = "#C70039"
+))
+@
+
+\subsection{Gene labels}
+
+<<gene_labels, eval=FALSE>>=
+# Label the 20 most significant well-powered genes
+power_volcano(res, label_top = 20)
+@
+
+\subsection{Saving the plot}
+
+\texttt{power\_volcano()} returns a \texttt{ggplot} object, so any
+\textbf{ggplot2} extension or \texttt{ggsave()} call works:
+
+<<save_plot, eval=FALSE>>=
+p <- power_volcano(res, target_lfc = log2(2), label_top = 15)
+ggplot2::ggsave("volcano.pdf", p, width = 8, height = 6)
+@
+
+\subsection{Adjusting the target effect size}
+
+The target fold change should reflect biology, not statistics. Common choices:
+
+\begin{itemize}
+  \item \texttt{log2(1.5)} --- 50\% change; appropriate for many transcriptomic
+    studies (default).
+  \item \texttt{log2(2.0)} --- 2-fold change; conservative, suitable when only
+    large effects are actionable.
+  \item \texttt{log2(1.2)} --- 20\% change; sensitive, appropriate for subtle
+    regulatory effects or clinical contexts where small changes matter.
+\end{itemize}
+
+<<target_sensitivity>>=
+# Compare power classification across three targets
+for (tgt in c(log2(1.2), log2(1.5), log2(2.0))) {
+  d <- add_power(res, target_lfc = tgt)
+  n_powered <- sum(d$category == "Significant, well-powered", na.rm = TRUE)
+  cat(sprintf("target = %.2f-fold: %d well-powered significant genes\n",
+              2^tgt, n_powered))
+}
+@
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Statistical background}
+% ═════════════════════════════════════════════════════════════════════════════
+
+\subsection{The power formula}
+
+DESeq2's Wald test statistic for gene $g$ is
+
+\[
+  W_g = \frac{\widehat{\beta}_g}{\widehat{\sigma}_g},
+\]
+
+where $\widehat{\beta}_g = \texttt{log2FoldChange}$ and
+$\widehat{\sigma}_g = \texttt{lfcSE}$. Under the asymptotic normality of the
+negative binomial GLM, $W_g \sim \mathcal{N}(0, 1)$ under the null.
+
+When the true effect is $\beta^*$ (the pre-specified target), the
+non-centrality parameter is
+
+\[
+  \lambda_g = \frac{|\beta^*|}{\widehat{\sigma}_g}.
+\]
+
+Power at significance level $\alpha$ (two-sided) is then
+
+\[
+  \Pi_g = \Phi\!\left(\lambda_g - z_{1-\alpha/2}\right)
+          + \Phi\!\left(-\lambda_g - z_{1-\alpha/2}\right),
+\]
+
+where $\Phi$ is the standard normal CDF and
+$z_{1-\alpha/2} = 1.96$ for $\alpha = 0.05$.
+
+\subsection{Why \texttt{lfcSE} is sufficient}
+
+The standard error $\widehat{\sigma}_g$ summarises all information relevant to
+power: sample size (larger $n$ $\Rightarrow$ smaller $\widehat{\sigma}_g$),
+gene-level dispersion (higher dispersion $\Rightarrow$ larger
+$\widehat{\sigma}_g$), and expression level (low-count genes have higher
+relative variance). No additional inputs are needed.
+
+\subsection{Why a pre-specified target, not the observed fold change}
+
+Using the \emph{observed} fold change to compute power creates circular
+reasoning: genes that happened to show large fold changes due to sampling noise
+would be deemed ``well-powered'' even if the experiment had low precision. By
+specifying $\beta^*$ in advance, power reflects what the experiment was
+\emph{designed} to detect, not what it happened to find. This avoids the
+winner's curse and ensures the power criterion is independent of the test
+statistic.
+
+\subsection{Comparison with the fold-change filter}
+
+A fold-change filter (\emph{e.g.}, $|\widehat{\beta}_g| > 1$) selects on the
+\emph{observed} effect, which is a sum of the true effect and sampling error.
+For underpowered genes with small true effects, this filter admits only those
+that over-estimated their effect by chance. Consequently:
+
+\begin{enumerate}
+  \item It permanently excludes genes with true effects below the threshold,
+    even when those effects are detected with high precision at large $n$.
+  \item The genes it admits from underpowered experiments are
+    disproportionately effect-inflated (winner's curse).
+\end{enumerate}
+
+Simulation and real-data analyses show that a $|\log_2\text{FC}| > 1$ filter
+caps recall of true DEGs at $\approx$13--50\% regardless of sample size, while
+power-aware filtering scales correctly with $n$.
+
+% ═════════════════════════════════════════════════════════════════════════════
+\section{Session information}
+% ═════════════════════════════════════════════════════════════════════════════
+
+<<sessionInfo>>=
+sessionInfo()
+@
+
+% ── bibliography ─────────────────────────────────────────────────────────────
+\begin{thebibliography}{9}
+
+\bibitem{Love2014}
+Love, M.I., Huber, W., and Anders, S. (2014).
+Moderated estimation of fold change and dispersion for RNA-seq data with
+DESeq2.
+\textit{Genome Biology}, 15, 550.
+
+\bibitem{Himes2014}
+Himes, B.E., \textit{et al.} (2014).
+RNA-seq transcriptome profiling identifies CRISPLD2 as a glucocorticoid
+responsive gene that modulates cytokine function in airway smooth muscle cells.
+\textit{PLOS ONE}, 9, e99625.
+
+\bibitem{Schurch2016}
+Schurch, N.J., \textit{et al.} (2016).
+How many biological replicates are needed in an RNA-seq experiment and which
+differential expression tool should you use?
+\textit{RNA}, 22, 839--851.
+
+\bibitem{Zhu2019}
+Zhu, A., Ibrahim, J.G., and Love, M.I. (2019).
+Heavy-tailed prior distributions for sequence count data: removing the
+noise and preserving large differences.
+\textit{Bioinformatics}, 35, 2084--2092.
+
+\end{thebibliography}
+
+\end{document}

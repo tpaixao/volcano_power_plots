@@ -1,0 +1,22 @@
+# R build artifacts
+*.Rcheck/
+*.tar.gz
+*.zip
+
+# Vignette build output
+vignettes/*.pdf
+vignettes/*.tex
+vignettes/*.aux
+vignettes/*.log
+vignettes/*.out
+vignettes/*.toc
+vignettes/figure/
+
+# knitr cache
+vignettes/*_cache/
+vignettes/*_files/
+
+# R session
+.Rhistory
+.RData
+.Rproj.user/
