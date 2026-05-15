@@ -87,12 +87,17 @@ The package requires \textbf{ggplot2} (imported) and optionally
 % ═════════════════════════════════════════════════════════════════════════════
 
 <<load_pkg, echo=FALSE>>=
-devtools::load_all(
-  system.file(package = "volcanoPower", mustWork = FALSE) |>
-    (\(p) if (nchar(p) > 0) p else
-       "C:/Users/tpaixao/IGC/power_volcano_plot/volcanoPower")(),
-  quiet = TRUE
-)
+# Load the package: prefer a formal installation, fall back to sourcing R files
+pkg_path <- system.file(package = "volcanoPower", mustWork = FALSE)
+if (nchar(pkg_path) > 0) {
+  library(volcanoPower)
+} else {
+  pkg_dir <- "C:/Users/tpaixao/IGC/power_volcano_plot/volcanoPower"
+  invisible(lapply(
+    list.files(file.path(pkg_dir, "R"), pattern = "\\.R$", full.names = TRUE),
+    source
+  ))
+}
 @
 
 The minimal workflow is three lines after DESeq2:
@@ -112,45 +117,48 @@ with columns \texttt{log2FoldChange}, \texttt{lfcSE}, and \texttt{padj}.
 \section{Worked example with simulated data}
 % ═════════════════════════════════════════════════════════════════════════════
 
-We simulate a realistic RNA-seq experiment --- 3{,}000 genes, 6 samples per
-group, 15\% truly differentially expressed --- to demonstrate the full
-workflow.
+We simulate a realistic RNA-seq experiment --- 3{,}000 genes, 3 samples per
+group, 15\% truly differentially expressed --- using the same parameters and
+function as the power-aware volcano in Figure~1 of the accompanying paper.
 
 <<simulate, cache=TRUE>>=
 suppressPackageStartupMessages(library(DESeq2))
-library(volcanoPower)
 
 set.seed(42)
-n_genes   <- 3000
-n_samples <- 12          # 6 per group
+n_genes     <- 3000
+n_per_group <- 3       # same as paper Figure 1 (volcano panel)
 
-# Realistic NB dispersion: high for low-count genes, low for high-count
-base_means  <- round(10^runif(n_genes, 1, 4.5))
-dispersions <- 4 / base_means + 0.01
+# Calibrated NB parameters matching assemble_figure.R (VOLCANO_* constants):
+#   base_max   = 3.5  -> max baseMean ~3,162; avoids ultra-high-count outliers
+#   disp_floor = 0.02 -> realistic bulk RNA-seq overdispersion floor; allows
+#                        well-powered genes at n = 3
+#   large_max  = 1.2  -> effects up to 2.3-fold; keeps -log10(padj) in 0-15 range
+base_means  <- round(10^runif(n_genes, 1, 3.5))
+dispersions <- 4 / base_means + 0.02
 
-# 450 truly DE genes (50% small effects 0.3-0.8; 50% large 1.0-2.5)
+# 450 truly DE genes (50% small effects 0.3-0.6; 50% large 0.6-1.2)
 n_de     <- 450
 de_idx   <- sample(n_genes, n_de)
 true_lfc <- numeric(n_genes)
 true_lfc[de_idx] <- c(
-  runif(n_de / 2,       0.3, 0.8),
-  runif(n_de - n_de/2, 1.0, 2.5)
+  runif(n_de / 2,       0.3, 0.6),
+  runif(n_de - n_de/2, 0.6, 1.2)
 ) * sample(c(-1, 1), n_de, replace = TRUE)
 
-group <- factor(rep(c("ctrl", "trt"), each = n_samples / 2))
-counts <- matrix(0L, n_genes, n_samples)
+group  <- factor(rep(c("ctrl", "trt"), each = n_per_group))
+counts <- matrix(0L, n_genes, n_per_group * 2)
 for (i in seq_len(n_genes)) {
   counts[i, group == "ctrl"] <- rnbinom(
-    sum(group == "ctrl"), mu = base_means[i], size = 1/dispersions[i]
+    n_per_group, mu = base_means[i], size = 1 / dispersions[i]
   )
   counts[i, group == "trt"] <- rnbinom(
-    sum(group == "trt"),
-    mu = base_means[i] * 2^true_lfc[i],
-    size = 1/dispersions[i]
+    n_per_group,
+    mu   = base_means[i] * 2^true_lfc[i],
+    size = 1 / dispersions[i]
   )
 }
 rownames(counts) <- paste0("gene_", seq_len(n_genes))
-colnames(counts) <- paste0(as.character(group), "_", seq_len(n_samples))
+colnames(counts) <- paste0(as.character(group), "_", seq_len(n_per_group * 2))
 
 col_data <- data.frame(condition = group, row.names = colnames(counts))
 dds <- DESeqDataSetFromMatrix(counts, col_data, design = ~ condition)
@@ -181,7 +189,7 @@ df <- add_power(res, target_lfc = log2(1.5), power_threshold = 0.80)
 summary(df$power)
 @
 
-<<power_hist, fig.cap="Per-gene power distribution for $n=6$ per group, target 1.5-fold change. The bimodal distribution reflects expression-level heterogeneity: high-count genes achieve near-perfect power; low-count genes have near-zero power.", fig.height=3.2>>=
+<<power_hist, fig.cap="Per-gene power distribution for $n=3$ per group, target 1.5-fold change. The bimodal distribution reflects expression-level heterogeneity: high-count genes achieve near-perfect power; low-count genes have near-zero power.", fig.height=3.2>>=
 library(ggplot2)
 ggplot(df[!is.na(df$power), ], aes(x = power)) +
   geom_histogram(bins = 40, fill = "steelblue", color = "white",
@@ -192,7 +200,7 @@ ggplot(df[!is.na(df$power), ], aes(x = power)) +
            hjust = 0, vjust = 1.5, color = "firebrick", size = 3) +
   theme_classic(base_size = 11) +
   labs(x = "Statistical power", y = "Genes",
-       title = "Per-gene power distribution (n = 6 per group)")
+       title = "Per-gene power distribution (n = 3 per group)")
 @
 
 \subsection{\texttt{power\_summary()}: breakdown table}
