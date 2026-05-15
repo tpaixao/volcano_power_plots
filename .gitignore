@@ -20,3 +20,5 @@ vignettes/*_files/
 .Rhistory
 .RData
 .Rproj.user/
+/doc/
+/Meta/

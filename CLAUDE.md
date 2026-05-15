@@ -35,10 +35,10 @@ Both `results()` and `lfcShrink()` output are supported.
 
 ## R environment
 
-Use the `bioinfoR` conda environment at `C:\Apps\miniconda3`.
+Use the `bioinfoR` conda environment at `C:\Apps\miniforge3`.
 
 ```powershell
-& "C:\Apps\miniconda3\Scripts\conda.exe" run -n bioinfoR Rscript <script.R>
+& "C:\Apps\miniforge3\Scripts\conda.exe" run -n bioinfoR Rscript <script.R>
 ```
 
 DESeq2 1.50.2 is installed there. `devtools` is also available.
@@ -46,7 +46,7 @@ DESeq2 1.50.2 is installed there. `devtools` is also available.
 ## Running the test
 
 ```powershell
-& "C:\Apps\miniconda3\Scripts\conda.exe" run -n bioinfoR Rscript test_package.R
+& "C:\Apps\miniforge3\Scripts\conda.exe" run -n bioinfoR Rscript test_package.R
 ```
 
 Simulates 5000 genes (n=6 per group, realistic NB dispersions), runs DESeq2, tests all three exported functions, saves `test_volcano.pdf` to the parent directory.
