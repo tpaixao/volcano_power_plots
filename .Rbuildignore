@@ -1,2 +1,10 @@
 ^doc$
 ^Meta$
+^CLAUDE\.md$
+^test_package\.R$
+^simulation_study\.R$
+^real_data_validation\.R$
+^methods_comparison\.R$
+^scripts$
+^results$
+^figures$
