@@ -16,14 +16,12 @@
 suppressPackageStartupMessages(library(DESeq2))
 suppressPackageStartupMessages(library(ggplot2))
 
-devtools::load_all(
-  "C:/Users/tpaixao/IGC/power_volcano_plot/volcanoPower",
-  quiet = TRUE
-)
+devtools::load_all(".", quiet = TRUE)
 
 # ── directories ───────────────────────────────────────────────────────────────
 
-OUT_DIR   <- "C:/Users/tpaixao/IGC/power_volcano_plot/simulation_figures"
+# Run from the repository root; figures are written to ../simulation_figures
+OUT_DIR   <- "../simulation_figures"
 CACHE_DIR <- file.path(OUT_DIR, "cache")
 dir.create(CACHE_DIR, showWarnings = FALSE, recursive = TRUE)
 

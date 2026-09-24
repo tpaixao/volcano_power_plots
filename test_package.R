@@ -2,7 +2,9 @@ suppressPackageStartupMessages({
   library(DESeq2)
 })
 
-devtools::load_all("C:/Users/tpaixao/IGC/power_volcano_plot/volcanoPower", quiet = TRUE)
+# The package root is the repository root, so the script is run from here
+# and the package is loaded in-place with devtools::load_all(".")
+devtools::load_all(".", quiet = TRUE)
 
 # ── Simulate count data ────────────────────────────────────────────────────────
 set.seed(42)
@@ -12,14 +14,17 @@ n_samples <- 12  # 6 per group — enough for realistic power heterogeneity
 
 # Gene-level dispersion: realistic RNA-seq trend (low for high-count genes)
 base_means   <- round(10^runif(n_genes, 1, 4.5))  # counts from ~10 to ~30000
-dispersions  <- 4 / base_means + 0.01             # ~0.41 at 10 counts, ~0.01 at 3000 counts
+dispersions  <- 4 / base_means + 0.05             # ~0.45 at 10 counts, ~0.05 at high counts
 
-# 300 truly DE genes, split up/down
+# 300 truly DE genes, split up/down — small, subtle effects (log2FC 0.25–1.0,
+# i.e. ~1.2–2 fold) so that many land below the power horizon instead of all
+# being detected easily, and the volcano is not dominated by a handful of
+# ultra-significant high-count genes
 n_de     <- 300
 de_idx   <- sample(n_genes, n_de)
 true_lfc <- numeric(n_genes)
 true_lfc[de_idx] <- sample(c(-1, 1), n_de, replace = TRUE) *
-                    runif(n_de, 0.5, 2.5)
+                    runif(n_de, 0.25, 1.0)
 
 # Simulate counts with rnbinom
 sim_counts <- matrix(0L, nrow = n_genes, ncol = n_samples)
@@ -67,7 +72,7 @@ p <- power_volcano(res, target_lfc = log2(1.5), label_top = 0)
 cat("Plot created:", inherits(p, "ggplot"), "\n")
 
 # Save plot
-out_path <- file.path(getwd(), "test_volcano.pdf")
+out_path <- file.path("figures", "test_volcano.pdf")
 ggplot2::ggsave(out_path, p, width = 8, height = 6)
 cat("Plot saved to:", out_path, "\n")
 

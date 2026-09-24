@@ -23,6 +23,15 @@ R/
 DESCRIPTION
 NAMESPACE
 LICENSE
+test_package.R            # end-to-end demo/test; writes figures/test_volcano.pdf
+simulation_study.R        # paper figures; output ../simulation_figures/
+real_data_validation.R    # Schurch validation; output ../simulation_figures/
+methods_comparison.R      # 3-strategy comparison sims; writes results/*_n<G>_fc<F>.csv
+scripts/                  # blog figure generators (run from repo root)
+  volcano_comparison.R        # traditional vs power-aware, side by side -> figures/
+  methods_comparison_figure.R  # TPR + winner's-curse inflation -> figures/
+figures/                  # generated figure outputs (committed)
+results/                  # methods comparison replicate/summary CSVs (committed)
 ```
 
 ## Exported functions
@@ -35,21 +44,23 @@ Both `results()` and `lfcShrink()` output are supported.
 
 ## R environment
 
-Use the `bioinfoR` conda environment at `C:\Apps\miniforge3`.
+Use the `bioinfoR` mamba environment at `~/miniforge3` (R 4.5.3, DESeq2 1.50.2,
+ggplot2 4.0.3, ggrepel 0.9.8, devtools 2.5.2).
 
-```powershell
-& "C:\Apps\miniforge3\Scripts\conda.exe" run -n bioinfoR Rscript <script.R>
+```bash
+mamba run -n bioinfoR Rscript <script.R>
 ```
 
-DESeq2 1.50.2 is installed there. `devtools` is also available.
+Scripts use relative paths (`devtools::load_all(".")`, output to
+`../simulation_figures/`) — run them from the repository root.
 
 ## Running the test
 
-```powershell
-& "C:\Apps\miniforge3\Scripts\conda.exe" run -n bioinfoR Rscript test_package.R
+```bash
+mamba run -n bioinfoR Rscript test_package.R
 ```
 
-Simulates 5000 genes (n=6 per group, realistic NB dispersions), runs DESeq2, tests all three exported functions, saves `test_volcano.pdf` to the parent directory.
+Simulates 5000 genes (n=6 per group, realistic NB dispersions), runs DESeq2, tests all three exported functions, saves `figures/test_volcano.pdf`.
 
 ## Simulation study
 
